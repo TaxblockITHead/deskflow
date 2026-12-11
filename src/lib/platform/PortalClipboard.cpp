@@ -7,6 +7,7 @@
 #include "platform/PortalClipboard.h"
 
 #include "base/Log.h"
+#include "deskflow/ClipboardFiles.h"
 #include "platform/EiClipboard.h"
 
 #include <cstring>
@@ -21,6 +22,7 @@
 #include <QList>
 #include <QPair>
 #include <QSet>
+#include <QUrl>
 #include <QVarLengthArray>
 #include <QtEndian>
 
@@ -156,6 +158,51 @@ QByteArray PortalClipboard::decodeFormat(IClipboard::Format format, const QByteA
   return bytes;
 }
 
+QByteArray PortalClipboard::encodeFiles(const char *mime, const std::vector<std::string> &paths)
+{
+  if (paths.empty())
+    return {};
+
+  QByteArrayList uris;
+  for (const auto &path : paths)
+    uris.append(QUrl::fromLocalFile(QString::fromStdString(path)).toEncoded());
+
+  // GNOME Files reads "copy" or "cut" and one URI per line, without a final
+  // newline. text/uri-list (RFC 2483) ends every line with CRLF.
+  if (g_strcmp0(mime, kGnomeCopiedFilesMime) == 0)
+    return QByteArrayLiteral("copy\n") + uris.join('\n');
+  return uris.join("\r\n") + QByteArrayLiteral("\r\n");
+}
+
+std::vector<std::string> PortalClipboard::decodeFiles(const char *mime, const QByteArray &bytes)
+{
+  auto lines = bytes.split('\n');
+  if (g_strcmp0(mime, kGnomeCopiedFilesMime) == 0) {
+    // the first line says "copy" or "cut"; a cut can't move files to another
+    // computer, so both are sent as a copy
+    if (lines.isEmpty())
+      return {};
+    lines.removeFirst();
+  }
+
+  std::vector<std::string> paths;
+  for (auto line : std::as_const(lines)) {
+    while (line.endsWith('\0'))
+      line.chop(1);
+    line = line.trimmed();
+    if (line.isEmpty() || line.startsWith('#'))
+      continue;
+
+    const QUrl url = QUrl::fromEncoded(line);
+    if (!url.isValid() || !url.isLocalFile()) {
+      LOG_DEBUG("skipping copied item that is not a local file: %s", line.constData());
+      continue;
+    }
+    paths.push_back(url.toLocalFile().toStdString());
+  }
+  return paths;
+}
+
 QByteArray PortalClipboard::readSelectionBytes(XdpSession *session, const char *mime, qint64 maxBytes)
 {
   const int fd = xdp_session_selection_read(session, mime);
@@ -222,13 +269,20 @@ void PortalClipboard::serveSelectionTransfer(EiClipboard *cache, XdpSession *ses
   }
 
   cache->open(0);
-  QByteArray raw;
-  const bool hasFormat = cache->has(requested->format);
-  if (hasFormat)
-    raw = QByteArray::fromStdString(cache->get(requested->format));
+  std::string raw;
+  if (cache->has(requested->format))
+    raw = cache->get(requested->format);
   cache->close();
 
-  const auto data = encodeFormat(requested->format, raw);
+  QByteArray data;
+  if (requested->format == IClipboard::Format::Files) {
+    // files from another computer: hand out the extracted copies (received
+    // already when they arrived, so this only finds them again)
+    if (!raw.empty())
+      data = encodeFiles(mime, ClipboardFiles::receive(raw));
+  } else {
+    data = encodeFormat(requested->format, QByteArray::fromStdString(raw));
+  }
   if (data.isEmpty()) {
     LOG_DEBUG("clipboard has no data for mime: %s", mime);
     xdp_session_selection_write_done(session, serial, false);
@@ -297,6 +351,20 @@ bool PortalClipboard::readSelectionIntoCache(
     auto bytes = readSelectionBytes(session, entry.mime, maxBytes);
     if (bytes.isEmpty()) {
       LOG_DEBUG("clipboard read returned no data for mime: %s", entry.mime);
+      continue;
+    }
+
+    if (entry.format == IClipboard::Format::Files) {
+      const auto paths = decodeFiles(entry.mime, bytes);
+      if (paths.empty())
+        continue;
+      LOG_DEBUG("clipboard has %zu copied files or folders", paths.size());
+      // empty if the files are over the clipboard size limit
+      auto payload = ClipboardFiles::pack(paths);
+      if (payload.empty())
+        continue;
+      reads.append({entry.format, QByteArray::fromStdString(payload)});
+      seen.insert(entry.format);
       continue;
     }
 

@@ -137,6 +137,9 @@ private:
   void cancelIdleEmulationTimer() const;
   void updatePortalGlobalShortcuts();
 
+  // extract files copied on another computer from the received clipboard
+  static void receiveFiles(const IClipboard &clipboard);
+
   static void handleEiLogEvent(ei *ei, const ei_log_priority priority, const char *message, ei_log_context *)
   {
     auto computer = static_cast<EiComputer *>(ei_get_user_data(ei));

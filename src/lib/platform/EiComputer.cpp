@@ -13,6 +13,7 @@
 #include "common/Constants.h"
 #include "common/Settings.h"
 #include "deskflow/App.h"
+#include "deskflow/ClipboardFiles.h"
 #include "deskflow/IComputer.h"
 #include "deskflow/OptionTypes.h"
 #include "platform/EiClipboard.h"
@@ -194,6 +195,12 @@ bool EiComputer::getClipboard(ClipboardID id, IClipboard *clipboard) const
     return false;
   }
 
+  if (id != kClipboardClipboard) {
+    // one cache serves both ids and copied files are only sent with
+    // kClipboardClipboard, so don't read and send them a second time
+    ClipboardWithoutFiles withoutFiles(*m_clipboard);
+    return IClipboard::copy(clipboard, &withoutFiles);
+  }
   return IClipboard::copy(clipboard, m_clipboard);
 }
 
@@ -494,7 +501,11 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
     if (!targetClipboard) {
       return false;
     }
-    return IClipboard::copy(targetClipboard, clipboard);
+    const bool copied = IClipboard::copy(targetClipboard, clipboard);
+    if (copied) {
+      receiveFiles(*targetClipboard);
+    }
+    return copied;
   }
 
   // Otherwise use our own clipboard
@@ -502,13 +513,41 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
     return false;
   }
 
+  // one cache serves both ids and copied files are only sent with
+  // kClipboardClipboard, so the selection must not replace them
+  if (id != kClipboardClipboard && !ClipboardFiles::hasFiles(clipboard) && ClipboardFiles::hasFiles(m_clipboard)) {
+    LOG_DEBUG("keeping copied files on clipboard, ignoring selection update");
+    return true;
+  }
+
   bool ok = IClipboard::copy(m_clipboard, clipboard);
+  if (ok) {
+    receiveFiles(*m_clipboard);
+  }
 
   if (ok && m_portalRemoteDesktop && id == kClipboardClipboard) {
     m_portalRemoteDesktop->claimClipboard();
   }
 
   return ok;
+}
+
+void EiComputer::receiveFiles(const IClipboard &clipboard)
+{
+  // extract files from another computer now, as Windows and macOS do, so
+  // that pasting them doesn't wait for it
+  if (!clipboard.open(0)) {
+    return;
+  }
+  std::string payload;
+  if (clipboard.has(IClipboard::Format::Files)) {
+    payload = clipboard.get(IClipboard::Format::Files);
+  }
+  clipboard.close();
+
+  if (!payload.empty() && ClipboardFiles::receive(payload).empty()) {
+    LOG_WARN("unable to receive the copied files");
+  }
 }
 
 void EiComputer::checkClipboards()

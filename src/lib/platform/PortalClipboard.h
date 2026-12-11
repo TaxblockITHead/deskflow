@@ -12,6 +12,9 @@
 
 #include <libportal/portal.h>
 
+#include <string>
+#include <vector>
+
 namespace deskflow {
 
 class EiClipboard;
@@ -25,11 +28,16 @@ public:
     IClipboard::Format format;
   };
 
+  static constexpr const char *kGnomeCopiedFilesMime = "x-special/gnome-copied-files";
+  static constexpr const char *kUriListMime = "text/uri-list";
+
   // Listed in preference order: richer formats first.
   static constexpr SupportedMime kSupportedMimes[] = {
-      {"image/png", IClipboard::Format::Bitmap},
-      {"text/plain;charset=utf-8", IClipboard::Format::Text},
-      {"text/plain", IClipboard::Format::Text},
+      {kGnomeCopiedFilesMime, IClipboard::Format::Files},     // files copied in GNOME Files (Nautilus)
+      {kUriListMime, IClipboard::Format::Files},              // files copied in Dolphin, Thunar and others
+      {"image/png", IClipboard::Format::Bitmap},              // images
+      {"text/plain;charset=utf-8", IClipboard::Format::Text}, // text
+      {"text/plain", IClipboard::Format::Text},               // text, older programs
   };
 
   static constexpr int kReadTimeoutMs = 200;
@@ -41,6 +49,16 @@ public:
   static const SupportedMime *pickSupportedMime(const char *const *available);
   static QByteArray encodeFormat(IClipboard::Format format, const QByteArray &data);
   static QByteArray decodeFormat(IClipboard::Format format, const QByteArray &bytes);
+
+  /// Encode the absolute paths of received files as \p mime, one of the
+  /// Files mimes: a list of file:// URIs, with GNOME's "copy" line first.
+  static QByteArray encodeFiles(const char *mime, const std::vector<std::string> &paths);
+
+  /// Decode a list of copied files offered as \p mime into absolute local
+  /// paths. Comments, blank lines and URIs that are not local files are
+  /// skipped; a "cut" in GNOME's list is treated as a copy.
+  static std::vector<std::string> decodeFiles(const char *mime, const QByteArray &bytes);
+
   static QByteArray readSelectionBytes(XdpSession *session, const char *mime, qint64 maxBytes);
 
   /// Advertise the cache's formats to the portal selection.
