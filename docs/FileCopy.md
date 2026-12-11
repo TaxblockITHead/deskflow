@@ -16,6 +16,7 @@ All computers in the setup must run this build. A computer running the official 
 |---|---|---|
 | Windows PC (e.g. the Dell) | `package-deskflow-windows-2022-x64` | Windows 10 or 11, 64-bit |
 | Intel Mac (e.g. MacBook Pro 2017) | `package-deskflow-macos-x64` | macOS 12 or newer |
+| Ubuntu PC (keyboard, mouse and text only — no files yet, see [Known limitations](#5-known-limitations)) | `package-deskflow-ubuntu-26.04-x86_64` | Ubuntu 26.04, 64-bit Intel/AMD |
 | Apple Silicon Mac (M1–M4, e.g. MacBook Air M4) | `package-deskflow-macos-arm64` (only built when enabled, see [Building new installers](#7-building-new-installers)) | macOS 14 or newer |
 
 ### Where to download
@@ -60,6 +61,22 @@ The Mac builds are not signed with an Apple Developer certificate, so macOS warn
 
    Turn the permission on in **System Settings → Privacy & Security → Accessibility**, then **quit and reopen Deskflow**. The permission only takes effect after a restart.
 4. When Deskflow first sends a file from Desktop, Documents or Downloads, macOS may ask for access to that folder. Click **Allow**.
+
+### Ubuntu 26.04
+
+1. Unzip the artifact and install the `.deb` (it pulls in the Qt, libei and libportal packages it needs):
+
+   ```bash
+   sudo apt install ./deskflow-*.deb
+   ```
+
+2. Open **Deskflow** from the app list. Ubuntu uses Wayland, so the first time Deskflow starts as a server or client GNOME asks to allow **remote desktop / input capture**. Click **Share** (or **Allow**) and tick **Remember** so it does not ask every time.
+3. If the `ufw` firewall is on, allow Deskflow's port, TCP for the connection and UDP for finding the server after its IP changes ([AutoReconnect.md](AutoReconnect.md)):
+
+   ```bash
+   sudo ufw allow 24800/tcp
+   sudo ufw allow 24800/udp
+   ```
 
 ## 3. Settings
 
@@ -133,7 +150,7 @@ The GitHub workflow builds the installers for every pull request and every push 
 
 A commit whose message contains `[skip ci]` does not start the workflow.
 
-To save build time, the fork's workflow only builds **`windows-2022-x64`** and **`macos-x64`**; Linux, FreeBSD, Flatpak, Valgrind and CodeQL are switched off. To build for **Apple Silicon Macs** (M1–M4) as well, add the `macos-arm64` target back to the `main-build` matrix in `.github/workflows/continuous-integration.yml`. The full list is in the file's git history.
+To save build time, the fork's workflow only builds **`windows-2022-x64`**, **`macos-x64`** and **`ubuntu-26.04-x86_64`**; other Linux distributions, FreeBSD, Flatpak, Valgrind and CodeQL are switched off. To build for **Apple Silicon Macs** (M1–M4) as well, add the `macos-arm64` target back to the `main-build` matrix in `.github/workflows/continuous-integration.yml`. The full list is in the file's git history.
 
 ### On your own computer
 
