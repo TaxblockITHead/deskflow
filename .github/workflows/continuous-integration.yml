@@ -96,7 +96,8 @@ jobs:
 
       matrix:
         target:
-          # Only the platforms the team uses are built. Earlier versions of this file
+          # Only the platforms the team uses are built (Windows, Intel Mac, Ubuntu 26.04).
+          # Earlier versions of this file
           # (git log) have the full list; to also build for Apple Silicon Macs
           # (e.g. MacBook Air M4) add the "macos-arm64" target back.
           - name: "windows-2022-x64"
@@ -112,6 +113,15 @@ jobs:
             timeout: 30
             qt-version: 6.9.3
             config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
+
+          # The team's Ubuntu PC. Built inside the same Ubuntu release so the .deb
+          # depends on the Qt, libei and libportal versions that release ships.
+          - name: "ubuntu-26.04-x86_64"
+            runs-on: ubuntu-latest
+            container: ubuntu:26.04
+            like: "debian"
+            timeout: 30
+            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
     steps:
       # Make sure the container has git before we do anything else
       - name: Install Git on Container
