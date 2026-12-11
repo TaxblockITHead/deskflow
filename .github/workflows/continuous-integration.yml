@@ -122,6 +122,11 @@ jobs:
             like: "debian"
             timeout: 30
             config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+            # Ubuntu 26.04 ships libportal 0.9.1, which has no clipboard API,
+            # so the clipboard (text, images and files) would not be shared
+            # on Wayland. 0.10.0 is the version the Flatpak builds.
+            libportal-tag: "0.10.0"
+            libportal-commit: "c23024018c8eb076549a1517fcb2d7f80d3e2ed5"
     steps:
       # Make sure the container has git before we do anything else
       - name: Install Git on Container
@@ -161,6 +166,21 @@ jobs:
           qt-version: ${{matrix.target.qt-version}}
           vcpkg-triplet: ${{matrix.target.vcpkg-triplet}}
           like: ${{ matrix.target.like }}
+
+      # Linked statically, so the package does not need a newer libportal
+      # than the distribution has.
+      - name: Build libportal from source
+        if: ${{ matrix.target.libportal-tag }}
+        shell: bash
+        run: |
+          apt install -qqq meson libglib2.0-dev -y >/dev/null
+          git clone -q --depth 1 --branch "${{ matrix.target.libportal-tag }}" https://github.com/flatpak/libportal.git /tmp/libportal
+          test "$(git -C /tmp/libportal rev-parse HEAD)" = "${{ matrix.target.libportal-commit }}"
+          meson setup /tmp/libportal/build /tmp/libportal --prefix=/usr/local --libdir=lib --default-library=static \
+            -Dintrospection=false -Dvapi=false -Ddocs=false -Dtests=false -Dportal-tests=false \
+            -Dbackend-gtk3=disabled -Dbackend-gtk4=disabled -Dbackend-qt5=disabled -Dbackend-qt6=disabled
+          meson install -C /tmp/libportal/build
+          apt remove -qqq libportal-dev -y >/dev/null
 
       - name: Get version
         uses: ./.github/actions/get-version

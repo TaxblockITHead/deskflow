@@ -131,6 +131,8 @@ elseif(UNIX)
       XWindowsClipboardAnyBitmapConverter.h
       XWindowsClipboardBMPConverter.cpp
       XWindowsClipboardBMPConverter.h
+      XWindowsClipboardFileConverter.cpp
+      XWindowsClipboardFileConverter.h
       XWindowsClipboardHTMLConverter.cpp
       XWindowsClipboardHTMLConverter.h
       XWindowsClipboardTextConverter.cpp
@@ -149,6 +151,8 @@ elseif(UNIX)
       XWindowsScreenSaver.h
       XWindowsUtil.cpp
       XWindowsUtil.h
+      XwaylandClipboard.cpp
+      XwaylandClipboard.h
       ${CMAKE_CURRENT_BINARY_DIR}/XWindowsConfig.h
     )
   endif()

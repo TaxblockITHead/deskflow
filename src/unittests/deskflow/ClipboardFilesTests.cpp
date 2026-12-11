@@ -238,4 +238,28 @@ void ClipboardFilesTests::clipboardWithoutFilesHidesFiles()
   QVERIFY(!ClipboardFiles::hasFiles(&copy));
 }
 
+void ClipboardFilesTests::uriListRoundTrip()
+{
+  const std::vector<std::string> paths = {"/home/u/My Files/Q3 #2 (100%).pdf", "/home/u/Grüße/日本"};
+
+  const auto gnome = ClipboardFiles::toUriList(paths, true);
+  QVERIFY(gnome.starts_with("copy\nfile:///home/u/My%20Files/"));
+  QCOMPARE(ClipboardFiles::fromUriList(gnome, true), paths);
+
+  const auto uriList = ClipboardFiles::toUriList(paths, false);
+  QVERIFY(uriList.ends_with("\r\n"));
+  QCOMPARE(ClipboardFiles::fromUriList(uriList, false), paths);
+
+  QVERIFY(ClipboardFiles::toUriList({}, true).empty());
+}
+
+void ClipboardFilesTests::uriListSkipsOtherItems()
+{
+  // a cut is a copy; comments, blank lines, other URIs and a trailing null
+  // are skipped
+  QCOMPARE(ClipboardFiles::fromUriList("cut\nfile:///a/b.zip", true), (std::vector<std::string>{"/a/b.zip"}));
+  const std::string list("# comment\r\nhttps://example.com/x\r\n\r\nfile:///a/c\r\n\0", 50);
+  QCOMPARE(ClipboardFiles::fromUriList(list, false), (std::vector<std::string>{"/a/c"}));
+}
+
 QTEST_MAIN(ClipboardFilesTests)

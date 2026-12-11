@@ -1,12 +1,12 @@
 # Copying files between computers
 
-This fork of Deskflow can copy **files and folders** (PDF, Excel, zip, PowerPoint, whole folders…) between computers, in addition to text. It works between Windows and macOS (Intel and Apple Silicon), in both directions.
+This fork of Deskflow can copy **files and folders** (PDF, Excel, zip, PowerPoint, whole folders…) between computers, in addition to text. It works between Windows, macOS (Intel and Apple Silicon) and Ubuntu 26.04, in every direction.
 
 You copy and paste exactly as you would on one computer:
 
-1. Select files or folders in **Explorer** or **Finder** and copy them (`Ctrl+C` / `Cmd+C`).
+1. Select files or folders in **Explorer**, **Finder** or Ubuntu's **Files** and copy them (`Ctrl+C` / `Cmd+C`).
 2. Move the mouse to the other computer.
-3. Open an Explorer or Finder window and paste (`Ctrl+V` / `Cmd+V`).
+3. Open an Explorer, Finder or Files window and paste (`Ctrl+V` / `Cmd+V`).
 
 ## 1. Which installer each computer needs
 
@@ -16,7 +16,7 @@ All computers in the setup must run this build. A computer running the official 
 |---|---|---|
 | Windows PC (e.g. the Dell) | `package-deskflow-windows-2022-x64` | Windows 10 or 11, 64-bit |
 | Intel Mac (e.g. MacBook Pro 2017) | `package-deskflow-macos-x64` | macOS 12 or newer |
-| Ubuntu PC (keyboard, mouse and text only — no files yet, see [Known limitations](#5-known-limitations)) | `package-deskflow-ubuntu-26.04-x86_64` | Ubuntu 26.04, 64-bit Intel/AMD |
+| Ubuntu PC | `package-deskflow-ubuntu-26.04-x86_64` | Ubuntu 26.04, 64-bit Intel/AMD |
 | Apple Silicon Mac (M1–M4, e.g. MacBook Air M4) | `package-deskflow-macos-arm64` (only built when enabled, see [Building new installers](#7-building-new-installers)) | macOS 14 or newer |
 
 ### Where to download
@@ -70,7 +70,7 @@ The Mac builds are not signed with an Apple Developer certificate, so macOS warn
    sudo apt install ./deskflow-*.deb
    ```
 
-2. Open **Deskflow** from the app list. Ubuntu uses Wayland, so the first time Deskflow starts as a server or client GNOME asks to allow **remote desktop / input capture**. Click **Share** (or **Allow**) and tick **Remember** so it does not ask every time.
+2. Open **Deskflow** from the app list. Ubuntu uses Wayland, so the first time Deskflow starts as a server or client GNOME asks to allow **remote desktop / input capture** (which includes the clipboard). Click **Share** (or **Allow**) and tick **Remember** so it does not ask every time.
 3. If the `ufw` firewall is on, allow Deskflow's port, TCP for the connection and UDP for finding the server after its IP changes ([AutoReconnect.md](AutoReconnect.md)):
 
    ```bash
@@ -103,6 +103,7 @@ The receiving computer stores the files in a temporary folder until you paste th
 |---|---|
 | Windows | `%LOCALAPPDATA%\Temp\Deskflow\ReceivedFiles\` |
 | macOS | `$TMPDIR/Deskflow/ReceivedFiles/` |
+| Ubuntu | `/tmp/Deskflow/ReceivedFiles/` |
 
 Each copy goes into its own sub-folder named by date and time. Only the last 3 transfers are kept; older ones are deleted automatically.
 
@@ -110,10 +111,11 @@ Each copy goes into its own sub-folder named by date and time. Only the last 3 t
 
 - **Windows with "Always run as system" on:** files copied on that Windows computer are **not sent**. Receiving files still works. In this mode Deskflow runs as the Windows SYSTEM account, and Windows doesn't give the list of files copied in Explorer to that account. Turn the option off to send files. The cost is that Deskflow can't control the Windows login screen or UAC prompts.
 - **Large files make the mouse lag.** Files are sent when the mouse moves to the other computer, over the same connection as the mouse and keyboard. Expect a few seconds of lag per 100 MB over Wi-Fi. Use cable or 5 GHz Wi-Fi for large files.
-- **Copy, not move.** Cut (`Ctrl+X`) on Windows behaves like copy: the original file stays where it is.
+- **Copy, not move.** Cut (`Ctrl+X`) on Windows or Ubuntu behaves like copy: the original file stays where it is.
 - **Not copied:** symbolic links inside folders, and Finder's `.DS_Store` files.
 - **File names** with characters Windows doesn't allow (`< > : " | ? *`) arrive with `_` in their place.
-- **Linux** computers don't send or receive files yet; they keep sharing text.
+- **Linux:** files are shared on Wayland and on X11 sessions. The fork builds an installer for Ubuntu 26.04 only; other distributions need a build from source (see [Building new installers](#7-building-new-installers)). On Wayland, the server shares the clipboard through **Xwayland**, because GNOME's input-capture portal gives Deskflow no clipboard; Xwayland is part of every standard Ubuntu desktop. A client on Wayland uses the desktop's remote-desktop clipboard.
+- **Linux, primary selection:** only the normal clipboard (`Ctrl+C` / `Ctrl+V`) is shared, not the text selected with the mouse for middle-click pasting.
 
 ## 6. Troubleshooting
 
@@ -124,6 +126,8 @@ Each copy goes into its own sub-folder named by date and time. Only the last 3 t
 | Mac won't open Deskflow | Run the two Terminal commands in [Installing](#macos-intel-and-apple-silicon). |
 | Mac asks for Accessibility again and again | Reset the permission as shown in step 3 of [Installing](#macos-intel-and-apple-silicon), then quit and reopen Deskflow. |
 | Big file doesn't arrive | It's over the clipboard limit; look for `not sharing copied files` in the log. |
+| Ubuntu server: nothing is copied at all, not even text | The log should say `sharing the clipboard through xwayland` when the server starts. If it says `no xwayland display`, Deskflow was started outside the desktop session; open it from the app list. |
+| Ubuntu client: nothing is copied at all, not even text | Deskflow was started before the portal permission was given. Quit Deskflow and open it again, and allow **remote desktop / input capture**. |
 
 ### Reading the log
 

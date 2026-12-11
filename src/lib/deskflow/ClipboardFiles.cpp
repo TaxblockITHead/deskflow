@@ -8,12 +8,14 @@
 
 #include "base/Log.h"
 
+#include <QByteArrayList>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 #include <atomic>
@@ -568,4 +570,54 @@ bool ClipboardFiles::hasFiles(const IClipboard *clipboard)
   const bool result = clipboard->has(IClipboard::Format::Files);
   clipboard->close();
   return result;
+}
+
+std::string ClipboardFiles::toUriList(const std::vector<std::string> &paths, bool gnome)
+{
+  if (paths.empty()) {
+    return {};
+  }
+
+  QByteArrayList uris;
+  for (const auto &path : paths) {
+    uris.append(QUrl::fromLocalFile(fromUtf8(path)).toEncoded());
+  }
+
+  // GNOME Files reads "copy" or "cut" and one URI per line, without a final
+  // newline. text/uri-list (RFC 2483) ends every line with CRLF.
+  if (gnome) {
+    return (QByteArrayLiteral("copy\n") + uris.join('\n')).toStdString();
+  }
+  return (uris.join("\r\n") + QByteArrayLiteral("\r\n")).toStdString();
+}
+
+std::vector<std::string> ClipboardFiles::fromUriList(const std::string &data, bool gnome)
+{
+  auto lines = QByteArray::fromStdString(data).split('\n');
+  if (gnome) {
+    // the first line says "copy" or "cut"
+    if (lines.isEmpty()) {
+      return {};
+    }
+    lines.removeFirst();
+  }
+
+  std::vector<std::string> paths;
+  for (auto line : std::as_const(lines)) {
+    while (line.endsWith('\0')) {
+      line.chop(1);
+    }
+    line = line.trimmed();
+    if (line.isEmpty() || line.startsWith('#')) {
+      continue;
+    }
+
+    const QUrl url = QUrl::fromEncoded(line);
+    if (!url.isValid() || !url.isLocalFile()) {
+      LOG_DEBUG("skipping copied item that is not a local file: %s", line.constData());
+      continue;
+    }
+    paths.push_back(toUtf8(url.toLocalFile()));
+  }
+  return paths;
 }

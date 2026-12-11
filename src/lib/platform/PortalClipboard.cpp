@@ -7,6 +7,7 @@
 #include "platform/PortalClipboard.h"
 
 #include "base/Log.h"
+#include "deskflow/ClipboardFiles.h"
 #include "platform/EiClipboard.h"
 
 #include <cstring>
@@ -156,6 +157,16 @@ QByteArray PortalClipboard::decodeFormat(IClipboard::Format format, const QByteA
   return bytes;
 }
 
+QByteArray PortalClipboard::encodeFiles(const char *mime, const std::vector<std::string> &paths)
+{
+  return QByteArray::fromStdString(ClipboardFiles::toUriList(paths, g_strcmp0(mime, kGnomeCopiedFilesMime) == 0));
+}
+
+std::vector<std::string> PortalClipboard::decodeFiles(const char *mime, const QByteArray &bytes)
+{
+  return ClipboardFiles::fromUriList(bytes.toStdString(), g_strcmp0(mime, kGnomeCopiedFilesMime) == 0);
+}
+
 QByteArray PortalClipboard::readSelectionBytes(XdpSession *session, const char *mime, qint64 maxBytes)
 {
   const int fd = xdp_session_selection_read(session, mime);
@@ -222,13 +233,20 @@ void PortalClipboard::serveSelectionTransfer(EiClipboard *cache, XdpSession *ses
   }
 
   cache->open(0);
-  QByteArray raw;
-  const bool hasFormat = cache->has(requested->format);
-  if (hasFormat)
-    raw = QByteArray::fromStdString(cache->get(requested->format));
+  std::string raw;
+  if (cache->has(requested->format))
+    raw = cache->get(requested->format);
   cache->close();
 
-  const auto data = encodeFormat(requested->format, raw);
+  QByteArray data;
+  if (requested->format == IClipboard::Format::Files) {
+    // files from another computer: hand out the extracted copies (received
+    // already when they arrived, so this only finds them again)
+    if (!raw.empty())
+      data = encodeFiles(mime, ClipboardFiles::receive(raw));
+  } else {
+    data = encodeFormat(requested->format, QByteArray::fromStdString(raw));
+  }
   if (data.isEmpty()) {
     LOG_DEBUG("clipboard has no data for mime: %s", mime);
     xdp_session_selection_write_done(session, serial, false);
@@ -297,6 +315,20 @@ bool PortalClipboard::readSelectionIntoCache(
     auto bytes = readSelectionBytes(session, entry.mime, maxBytes);
     if (bytes.isEmpty()) {
       LOG_DEBUG("clipboard read returned no data for mime: %s", entry.mime);
+      continue;
+    }
+
+    if (entry.format == IClipboard::Format::Files) {
+      const auto paths = decodeFiles(entry.mime, bytes);
+      if (paths.empty())
+        continue;
+      LOG_DEBUG("clipboard has %zu copied files or folders", paths.size());
+      // empty if the files are over the clipboard size limit
+      auto payload = ClipboardFiles::pack(paths);
+      if (payload.empty())
+        continue;
+      reads.append({entry.format, QByteArray::fromStdString(payload)});
+      seen.insert(entry.format);
       continue;
     }
 

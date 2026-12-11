@@ -13,6 +13,7 @@
 #include "common/Constants.h"
 #include "common/Settings.h"
 #include "deskflow/App.h"
+#include "deskflow/ClipboardFiles.h"
 #include "deskflow/IComputer.h"
 #include "deskflow/OptionTypes.h"
 #include "platform/EiClipboard.h"
@@ -20,6 +21,9 @@
 #include "platform/EiKeyState.h"
 #include "platform/PortalInputCapture.h"
 #include "platform/PortalRemoteDesktop.h"
+#if WINAPI_XWINDOWS
+#include "platform/XwaylandClipboard.h"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -64,6 +68,15 @@ EiComputer::EiComputer(bool isPrimary, IEventQueue *events, bool usePortal)
     if (isPrimary) {
       // Portal input capture manages its own clipboard
       m_portalInputCapture = new PortalInputCapture(this, m_events);
+#if WINAPI_XWINDOWS
+      // GNOME's input capture portal gives the session no clipboard, so share
+      // the clipboard through Xwayland when it's there
+      m_xwaylandClipboard =
+          XwaylandClipboard::open([this] { sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardClipboard); });
+      if (m_xwaylandClipboard) {
+        m_portalInputCapture->setPortalClipboard(false);
+      }
+#endif
 #ifdef HAVE_LIBPORTAL_SHORTCUTS
       m_portalGlobalShortcuts = new PortalGlobalShortcuts(this, m_events);
 #endif
@@ -97,6 +110,9 @@ EiComputer::~EiComputer()
   m_events->removeHandler(EventTypes::System, m_events->getSystemTarget());
 
   cancelIdleEmulationTimer();
+
+  // its thread calls back into this object
+  m_xwaylandClipboard.reset();
 
   cleanupEi();
 
@@ -180,6 +196,10 @@ void *EiComputer::getEventTarget() const
 
 bool EiComputer::getClipboard(ClipboardID id, IClipboard *clipboard) const
 {
+  if (m_xwaylandClipboard) {
+    return id == kClipboardClipboard && m_xwaylandClipboard->get(clipboard);
+  }
+
   // If using portal input capture, get clipboard from there
   if (m_portalInputCapture) {
     const auto sourceClipboard = m_portalInputCapture->getClipboard(id);
@@ -194,6 +214,12 @@ bool EiComputer::getClipboard(ClipboardID id, IClipboard *clipboard) const
     return false;
   }
 
+  if (id != kClipboardClipboard) {
+    // one cache serves both ids and copied files are only sent with
+    // kClipboardClipboard, so don't read and send them a second time
+    ClipboardWithoutFiles withoutFiles(*m_clipboard);
+    return IClipboard::copy(clipboard, &withoutFiles);
+  }
   return IClipboard::copy(clipboard, m_clipboard);
 }
 
@@ -488,13 +514,25 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
     return false;
   }
 
+  if (m_xwaylandClipboard) {
+    if (id != kClipboardClipboard) {
+      return false;
+    }
+    receiveFiles(*clipboard);
+    return m_xwaylandClipboard->set(clipboard);
+  }
+
   // If using portal input capture, set clipboard there
   if (m_portalInputCapture) {
     IClipboard *targetClipboard = m_portalInputCapture->getClipboard(id);
     if (!targetClipboard) {
       return false;
     }
-    return IClipboard::copy(targetClipboard, clipboard);
+    const bool copied = IClipboard::copy(targetClipboard, clipboard);
+    if (copied) {
+      receiveFiles(*targetClipboard);
+    }
+    return copied;
   }
 
   // Otherwise use our own clipboard
@@ -502,13 +540,41 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
     return false;
   }
 
+  // one cache serves both ids and copied files are only sent with
+  // kClipboardClipboard, so the selection must not replace them
+  if (id != kClipboardClipboard && !ClipboardFiles::hasFiles(clipboard) && ClipboardFiles::hasFiles(m_clipboard)) {
+    LOG_DEBUG("keeping copied files on clipboard, ignoring selection update");
+    return true;
+  }
+
   bool ok = IClipboard::copy(m_clipboard, clipboard);
+  if (ok) {
+    receiveFiles(*m_clipboard);
+  }
 
   if (ok && m_portalRemoteDesktop && id == kClipboardClipboard) {
     m_portalRemoteDesktop->claimClipboard();
   }
 
   return ok;
+}
+
+void EiComputer::receiveFiles(const IClipboard &clipboard)
+{
+  // extract files from another computer now, as Windows and macOS do, so
+  // that pasting them doesn't wait for it
+  if (!clipboard.open(0)) {
+    return;
+  }
+  std::string payload;
+  if (clipboard.has(IClipboard::Format::Files)) {
+    payload = clipboard.get(IClipboard::Format::Files);
+  }
+  clipboard.close();
+
+  if (!payload.empty() && ClipboardFiles::receive(payload).empty()) {
+    LOG_WARN("unable to receive the copied files");
+  }
 }
 
 void EiComputer::checkClipboards()
