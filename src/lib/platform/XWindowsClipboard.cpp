@@ -12,6 +12,7 @@
 
 #include "base/Stopwatch.h"
 #include "platform/XWindowsClipboardBMPConverter.h"
+#include "platform/XWindowsClipboardFileConverter.h"
 #include "platform/XWindowsClipboardHTMLConverter.h"
 #include "platform/XWindowsClipboardTextConverter.h"
 #include "platform/XWindowsClipboardUCS2Converter.h"
@@ -60,6 +61,10 @@ XWindowsClipboard::XWindowsClipboard(Display *display, Window window, ClipboardI
   }
 
   // add converters, most desired first
+  m_converters.push_back(
+      new XWindowsClipboardFileConverter(m_display, XWindowsClipboardFileConverter::kGnomeCopiedFiles)
+  );
+  m_converters.push_back(new XWindowsClipboardFileConverter(m_display, XWindowsClipboardFileConverter::kUriList));
   m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display, "text/html"));
   m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display, "application/x-moz-nativehtml"));
   m_converters.push_back(new XWindowsClipboardBMPConverter(m_display));
@@ -514,7 +519,12 @@ void XWindowsClipboard::icccmFillCache()
     }
 
     // add to clipboard and note we've done it
-    m_data[formatID] = converter->toIClipboard(targetData);
+    auto converted = converter->toIClipboard(targetData);
+    if (converted.empty() && converter->getFormat() == IClipboard::Format::Files) {
+      // no local files, or over the clipboard size limit
+      continue;
+    }
+    m_data[formatID] = std::move(converted);
     m_added[formatID] = true;
     LOG(
         (CLOG_DEBUG "added format %d for target %s (%u %s)", formatID,
@@ -739,7 +749,12 @@ void XWindowsClipboard::motifFillCache()
     }
 
     // add to clipboard and note we've done it
-    m_data[formatID] = converter->toIClipboard(targetData);
+    auto converted = converter->toIClipboard(targetData);
+    if (converted.empty() && converter->getFormat() == IClipboard::Format::Files) {
+      // no local files, or over the clipboard size limit
+      continue;
+    }
+    m_data[formatID] = std::move(converted);
     m_added[formatID] = true;
     LOG_DEBUG("added format %d for target %s", format, XWindowsUtil::atomToString(m_display, target).c_str());
   }

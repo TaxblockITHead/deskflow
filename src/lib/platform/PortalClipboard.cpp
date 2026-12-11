@@ -22,7 +22,6 @@
 #include <QList>
 #include <QPair>
 #include <QSet>
-#include <QUrl>
 #include <QVarLengthArray>
 #include <QtEndian>
 
@@ -160,47 +159,12 @@ QByteArray PortalClipboard::decodeFormat(IClipboard::Format format, const QByteA
 
 QByteArray PortalClipboard::encodeFiles(const char *mime, const std::vector<std::string> &paths)
 {
-  if (paths.empty())
-    return {};
-
-  QByteArrayList uris;
-  for (const auto &path : paths)
-    uris.append(QUrl::fromLocalFile(QString::fromStdString(path)).toEncoded());
-
-  // GNOME Files reads "copy" or "cut" and one URI per line, without a final
-  // newline. text/uri-list (RFC 2483) ends every line with CRLF.
-  if (g_strcmp0(mime, kGnomeCopiedFilesMime) == 0)
-    return QByteArrayLiteral("copy\n") + uris.join('\n');
-  return uris.join("\r\n") + QByteArrayLiteral("\r\n");
+  return QByteArray::fromStdString(ClipboardFiles::toUriList(paths, g_strcmp0(mime, kGnomeCopiedFilesMime) == 0));
 }
 
 std::vector<std::string> PortalClipboard::decodeFiles(const char *mime, const QByteArray &bytes)
 {
-  auto lines = bytes.split('\n');
-  if (g_strcmp0(mime, kGnomeCopiedFilesMime) == 0) {
-    // the first line says "copy" or "cut"; a cut can't move files to another
-    // computer, so both are sent as a copy
-    if (lines.isEmpty())
-      return {};
-    lines.removeFirst();
-  }
-
-  std::vector<std::string> paths;
-  for (auto line : std::as_const(lines)) {
-    while (line.endsWith('\0'))
-      line.chop(1);
-    line = line.trimmed();
-    if (line.isEmpty() || line.startsWith('#'))
-      continue;
-
-    const QUrl url = QUrl::fromEncoded(line);
-    if (!url.isValid() || !url.isLocalFile()) {
-      LOG_DEBUG("skipping copied item that is not a local file: %s", line.constData());
-      continue;
-    }
-    paths.push_back(url.toLocalFile().toStdString());
-  }
-  return paths;
+  return ClipboardFiles::fromUriList(bytes.toStdString(), g_strcmp0(mime, kGnomeCopiedFilesMime) == 0);
 }
 
 QByteArray PortalClipboard::readSelectionBytes(XdpSession *session, const char *mime, qint64 maxBytes)

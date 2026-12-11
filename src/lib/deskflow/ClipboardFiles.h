@@ -107,6 +107,23 @@ public:
 
   //! True if \p clipboard contains copied files
   static bool hasFiles(const IClipboard *clipboard);
+
+  //! Encode absolute paths as a list of file:// URIs
+  /*!
+  With \p gnome, the list GNOME Files (Nautilus) reads from the
+  x-special/gnome-copied-files clipboard target: "copy", then one URI
+  per line. Otherwise a text/uri-list (RFC 2483), every line ending in
+  CRLF. Returns an empty string for an empty list.
+  */
+  static std::string toUriList(const std::vector<std::string> &paths, bool gnome);
+
+  //! Decode a list of file:// URIs into absolute local paths
+  /*!
+  The reverse of toUriList(). Comments, blank lines and URIs that are
+  not local files are skipped; GNOME's "cut" is treated as a copy,
+  because files can't be moved to another computer.
+  */
+  static std::vector<std::string> fromUriList(const std::string &data, bool gnome);
 };
 
 //! Read-only view of a clipboard that hides the Files format

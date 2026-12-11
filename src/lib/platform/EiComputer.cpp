@@ -21,6 +21,9 @@
 #include "platform/EiKeyState.h"
 #include "platform/PortalInputCapture.h"
 #include "platform/PortalRemoteDesktop.h"
+#if WINAPI_XWINDOWS
+#include "platform/XwaylandClipboard.h"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -65,6 +68,15 @@ EiComputer::EiComputer(bool isPrimary, IEventQueue *events, bool usePortal)
     if (isPrimary) {
       // Portal input capture manages its own clipboard
       m_portalInputCapture = new PortalInputCapture(this, m_events);
+#if WINAPI_XWINDOWS
+      // GNOME's input capture portal gives the session no clipboard, so share
+      // the clipboard through Xwayland when it's there
+      m_xwaylandClipboard =
+          XwaylandClipboard::open([this] { sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardClipboard); });
+      if (m_xwaylandClipboard) {
+        m_portalInputCapture->setPortalClipboard(false);
+      }
+#endif
 #ifdef HAVE_LIBPORTAL_SHORTCUTS
       m_portalGlobalShortcuts = new PortalGlobalShortcuts(this, m_events);
 #endif
@@ -98,6 +110,9 @@ EiComputer::~EiComputer()
   m_events->removeHandler(EventTypes::System, m_events->getSystemTarget());
 
   cancelIdleEmulationTimer();
+
+  // its thread calls back into this object
+  m_xwaylandClipboard.reset();
 
   cleanupEi();
 
@@ -181,6 +196,10 @@ void *EiComputer::getEventTarget() const
 
 bool EiComputer::getClipboard(ClipboardID id, IClipboard *clipboard) const
 {
+  if (m_xwaylandClipboard) {
+    return id == kClipboardClipboard && m_xwaylandClipboard->get(clipboard);
+  }
+
   // If using portal input capture, get clipboard from there
   if (m_portalInputCapture) {
     const auto sourceClipboard = m_portalInputCapture->getClipboard(id);
@@ -493,6 +512,14 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
 {
   if (!clipboard) {
     return false;
+  }
+
+  if (m_xwaylandClipboard) {
+    if (id != kClipboardClipboard) {
+      return false;
+    }
+    receiveFiles(*clipboard);
+    return m_xwaylandClipboard->set(clipboard);
   }
 
   // If using portal input capture, set clipboard there

@@ -252,6 +252,8 @@ void PortalInputCapture::handleSessionClosed(XdpSession *session)
 void PortalInputCapture::claimClipboardOwnership([[maybe_unused]] XdpSession *session) const
 {
 #ifdef HAVE_LIBPORTAL_CLIPBOARD
+  if (!m_portalClipboard)
+    return;
   PortalClipboard::claimOwnership(m_clipboard, session);
 #endif
 }
@@ -259,6 +261,8 @@ void PortalInputCapture::claimClipboardOwnership([[maybe_unused]] XdpSession *se
 void PortalInputCapture::readClipboardSelection(XdpSession *session) const
 {
 #ifdef HAVE_LIBPORTAL_CLIPBOARD
+  if (!m_portalClipboard)
+    return;
   const qint64 maxBytes = static_cast<qint64>(m_computer->maximumClipboardSize()) * 1024;
   LOG_DEBUG("clipboard read cap: %lld bytes", static_cast<long long>(maxBytes));
 
@@ -278,6 +282,10 @@ void PortalInputCapture::readClipboardSelection(XdpSession *session) const
 void PortalInputCapture::handleSelectionTransfer(XdpSession *session, const char *mimeType, uint32_t serial) const
 {
 #ifdef HAVE_LIBPORTAL_CLIPBOARD
+  if (!m_portalClipboard) {
+    xdp_session_selection_write_done(session, serial, false);
+    return;
+  }
   if (m_isActive) {
     LOG_DEBUG("skipping clipboard selection transfer, clipboard is active");
     return;
@@ -738,6 +746,12 @@ void PortalInputCapture::handleActivated(
   }
   m_activationId = activationId;
   m_isActive = true;
+
+  if (!m_portalClipboard) {
+    // the clipboard is shared another way: have the server read it now
+    m_computer->sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardClipboard);
+    return;
+  }
 
 #ifdef HAVE_LIBPORTAL_CLIPBOARD
   if (m_session) {

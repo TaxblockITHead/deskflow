@@ -17,6 +17,7 @@
 #include <libportal/inputcapture.h>
 #include <libportal/portal.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <utility>
@@ -34,6 +35,16 @@ public:
 
   // Get the clipboard for the specified ID
   EiClipboard *getClipboard(ClipboardID id) const;
+
+  //! Leave the clipboard to another mechanism (e.g. Xwayland)
+  /*!
+  The portal clipboard is then not read or claimed; activation still
+  tells the server to read the clipboard.
+  */
+  void setPortalClipboard(bool enabled)
+  {
+    m_portalClipboard = enabled;
+  }
   void enable();
   void disable();
   void release();
@@ -172,6 +183,7 @@ private:
   std::vector<BarrierInfo> m_barrierInfo;
 
   EiClipboard *m_clipboard = nullptr;
+  std::atomic_bool m_portalClipboard = true;
 };
 
 } // namespace deskflow

@@ -19,6 +19,7 @@
 #include <climits>
 #include <libei.h>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -36,6 +37,7 @@ class PortalRemoteDesktop;
 class PortalInputCapture;
 class PortalGlobalShortcuts;
 class EiClipboard;
+class XwaylandClipboard;
 
 using ClipboardInfo = IComputer::ClipboardInfo;
 
@@ -162,6 +164,8 @@ private:
   // clipboard stuff
   EiClipboard *m_clipboard = nullptr;
   size_t m_maximumClipboardSize = INT_MAX;
+  // the server's clipboard when shared through Xwayland, see XwaylandClipboard
+  std::unique_ptr<XwaylandClipboard> m_xwaylandClipboard;
 
   std::vector<ei_device *> m_eiDevices;
 

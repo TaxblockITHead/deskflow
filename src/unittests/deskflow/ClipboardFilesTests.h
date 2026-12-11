@@ -23,6 +23,8 @@ private Q_SLOTS:
   void receiveReusesIdenticalPayload();
   void clipboardMarshallsFiles();
   void clipboardWithoutFilesHidesFiles();
+  void uriListRoundTrip();
+  void uriListSkipsOtherItems();
 
 private:
   Log m_log;

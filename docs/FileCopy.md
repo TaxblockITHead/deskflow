@@ -114,8 +114,8 @@ Each copy goes into its own sub-folder named by date and time. Only the last 3 t
 - **Copy, not move.** Cut (`Ctrl+X`) on Windows or Ubuntu behaves like copy: the original file stays where it is.
 - **Not copied:** symbolic links inside folders, and Finder's `.DS_Store` files.
 - **File names** with characters Windows doesn't allow (`< > : " | ? *`) arrive with `_` in their place.
-- **Linux:** only the Ubuntu 26.04 build on Wayland (Ubuntu's default) shares files, through the desktop's remote-desktop/input-capture portal. Other distributions and X11 sessions don't send or receive files yet; they keep sharing text.
-- **Ubuntu as the server:** sharing the clipboard from the computer whose keyboard and mouse are shared depends on GNOME passing the clipboard to Deskflow's input-capture session. If copying on the Ubuntu server reaches nobody, make Ubuntu a client instead; the client side uses GNOME's remote-desktop clipboard.
+- **Linux:** files are shared on Wayland and on X11 sessions. The fork builds an installer for Ubuntu 26.04 only; other distributions need a build from source (see [Building new installers](#7-building-new-installers)). On Wayland, the server shares the clipboard through **Xwayland**, because GNOME's input-capture portal gives Deskflow no clipboard; Xwayland is part of every standard Ubuntu desktop. A client on Wayland uses the desktop's remote-desktop clipboard.
+- **Linux, primary selection:** only the normal clipboard (`Ctrl+C` / `Ctrl+V`) is shared, not the text selected with the mouse for middle-click pasting.
 
 ## 6. Troubleshooting
 
@@ -126,7 +126,8 @@ Each copy goes into its own sub-folder named by date and time. Only the last 3 t
 | Mac won't open Deskflow | Run the two Terminal commands in [Installing](#macos-intel-and-apple-silicon). |
 | Mac asks for Accessibility again and again | Reset the permission as shown in step 3 of [Installing](#macos-intel-and-apple-silicon), then quit and reopen Deskflow. |
 | Big file doesn't arrive | It's over the clipboard limit; look for `not sharing copied files` in the log. |
-| Ubuntu: nothing is copied at all, not even text | Deskflow was started before the portal permission was given. Quit Deskflow and open it again, and allow **remote desktop / input capture**. |
+| Ubuntu server: nothing is copied at all, not even text | The log should say `sharing the clipboard through xwayland` when the server starts. If it says `no xwayland display`, Deskflow was started outside the desktop session; open it from the app list. |
+| Ubuntu client: nothing is copied at all, not even text | Deskflow was started before the portal permission was given. Quit Deskflow and open it again, and allow **remote desktop / input capture**. |
 
 ### Reading the log
 
